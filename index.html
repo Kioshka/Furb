@@ -271,15 +271,9 @@ const EYES=[[44,5,0,0],[44,5,0,1],[47,0,2,0],[47,0,2,1],[40,0,1,4],[48,0,0,4],[5
 const FACES=['🤪','😜','🙀','😂','🕺','💨','🥁','🐱','🤯','👻'],LOUD=['red','yellow','green','blue','purple','white'];
 const CHAOS_MAX=180000;
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
-let chaos=0,turbo=false,babbleTimer=0;
-// Furby's own voice speed cannot be changed over Bluetooth, so Turbo cuts its lines short and lets the phone babble fast.
-const BABBLE=['Banana banana banana! Who took my banana?','Faster faster faster! Wheee!','I am a tornado with ears!','Beep boop, bibbidi blip, noodle soup!','Tickle tickle tickle, no no no, yes yes yes!','Meow! Woof! Moo! I am all the animals!','Where is my left foot? Oh, there it is!','Dance dance dance, fall over, dance again!','Hello hello hello, bye bye bye, hello again!','I can smell purple! Purple smells like toast!'];
-function babble(id){
-  if(chaos!==id||!turbo||!$('voice').checked||!window.speechSynthesis)return;
-  const u=new SpeechSynthesisUtterance(rnd(BABBLE));u.lang='en-US';u.rate=2;u.pitch=2;
-  u.onend=()=>{clearTimeout(babbleTimer);babbleTimer=setTimeout(()=>babble(id),200)};speechSynthesis.speak(u);
-}
-function setTurbo(on){turbo=on;clearTimeout(babbleTimer);$('turbo').setAttribute('aria-pressed',String(on));if(window.speechSynthesis)speechSynthesis.cancel();if(on){if(endCb)endCb();babble(chaos)}}
+let chaos=0,turbo=false;
+// Furby's own voice speed cannot be changed over Bluetooth, so Turbo sends the next line without waiting for the current one to end.
+function setTurbo(on){turbo=on;$('turbo').setAttribute('aria-pressed',String(on));if(on&&endCb)endCb()}
 function stopChaos(){if(!chaos)return;chaos=0;setTurbo(false);if(endCb)endCb();$('mad').hidden=true;$('chaos').setAttribute('aria-pressed','false');color('green');put('note','Phew. Chaos is over.');online()}
 async function startChaos(){
   if(chaos||busy||!need())return;if(listening)stopListening(true);
