@@ -45,28 +45,44 @@ function parseMidi(buf){
   const smpte=div&0x8000,perTick=smpte?1/((256-(div>>8))*(div&255)):0,marks=[[0,0,500000]];
   for(const[t,us]of tempos){const m=marks[marks.length-1];marks.push([t,m[1]+(t-m[0])*m[2]/1e6/div,us])}
   const sec=t=>{if(smpte)return t*perTick;let lo=0,hi=marks.length-1;while(lo<hi){const c=(lo+hi+1)>>1;if(marks[c][0]<=t)lo=c;else hi=c-1}const m=marks[lo];return m[1]+(t-m[0])*m[2]/1e6/div};
-  const out=[...parts.values()].map(x=>({name:x.name,ch:x.ch,notes:melody(x.notes.map(n=>({t:sec(n.a),d:sec(n.b)-sec(n.a),p:n.p})))})).filter(x=>x.notes.length);
+  const out=[...parts.values()].map(x=>({name:x.name,ch:x.ch,notes:x.notes.map(n=>({t:sec(n.a),d:sec(n.b)-sec(n.a),p:n.p}))})).filter(x=>x.notes.length);
   if(!out.length)throw new Error('No melody found in this file.');
   return out;
 }
-// Furby has one voice: from notes that start together keep the highest one.
-function melody(n){
-  n.sort((a,b)=>a.t-b.t||b.p-a.p);const out=[];
-  for(const x of n){const l=out[out.length-1];if(l&&x.t-l.t<.04){if(x.p>l.p){l.p=x.p;l.d=x.d}}else out.push({...x})}
+// Furby has one voice. From notes that start together keep the highest one. With "solo" on, also drop
+// accompaniment played in the same track: it stays close to the lower voice and far from the tune.
+function melody(raw,solo){
+  const n=[...raw].sort((a,b)=>a.t-b.t||b.p-a.p),groups=[],out=[];
+  for(const x of n){const g=groups[groups.length-1];if(g&&x.t-g[0].t<.04)g.push(x);else groups.push([x])}
+  let tune=null,low=null;const lows=[];
+  for(const g of groups){
+    g.sort((a,b)=>b.p-a.p);const top=g[0],avg=lows.length?lows.reduce((a,b)=>a+b,0)/lows.length:null;let back=false;
+    if(solo&&tune!==null&&low!==null&&top.p<tune)
+      back=g.length===1?Math.min(...lows.map(l=>Math.abs(top.p-l)))<tune-top.p:tune-top.p>=12&&Math.abs(top.p-avg)<tune-top.p;
+    const under=back?top:g[1];
+    if(under){low=under.p;lows.push(low);if(lows.length>4)lows.shift()}
+    if(!back){tune=top.p;out.push({...top})}
+  }
   return out;
 }
-// Moves the tune to the key and octave that fit Furby best, then folds and rounds what is left.
+// Tries all twelve keys. Furby's range is one octave, so other octaves are folded into it.
+// The best key has the fewest notes outside the scale, then the fewest places where the tune has to jump.
 function fit(notes){
   let best=null;
-  for(let s=-120;s<=24;s++){
-    let cost=0,exact=0;
-    for(const n of notes){const p=n.p+s,inKey=STEPS.includes(((p%12)+12)%12),inside=p>=0&&p<=12;cost+=(inKey?0:3)+(inside?0:1);if(inKey&&inside)exact++}
-    if(!best||cost<best.cost)best={s,cost,exact};
+  for(let s=0;s<12;s++){
+    let off=0,jumps=0,prev=null;const ks=[];
+    notes.forEach((n,i)=>{
+      let p=(n.p+s)%12;if(!STEPS.includes(p)){off++;p--}
+      if(prev!==null){
+        const want=n.p-notes[i-1].p;
+        if(p===0&&Math.abs(12-prev-want)<Math.abs(-prev-want))p=12;
+        if(Math.abs(p-prev-want)>2)jumps++;
+      }
+      prev=p;ks.push(STEPS.indexOf(p));
+    });
+    const cost=off*3+jumps;if(!best||cost<best.cost)best={cost,off,jumps,ks};
   }
-  return{share:best.exact/notes.length,notes:notes.map(n=>{
-    let p=n.p+best.s;while(p<0)p+=12;while(p>12)p-=12;
-    return{t:n.t,d:n.d,k:STEPS.findLastIndex?STEPS.findLastIndex(x=>x<=p):STEPS.filter(x=>x<=p).length-1};
-  })};
+  return{share:1-best.off/notes.length,jumps:best.jumps,notes:notes.map((n,i)=>({t:n.t,d:n.d,k:best.ks[i]}))};
 }
 // The tune that looks most like a melody: by name first, then many high notes.
 function guess(parts){
@@ -84,10 +100,10 @@ function setTune(notes,text){
   $('speed').value=sp;$('speedv').value=sp+'%';$('mbar').value=0;
   $('fit').textContent=text+(sp<100?' Slowed to '+sp+'% so Furby can keep up.':'');
 }
-function pickPart(){const p=parts[Number($('part').value)],f=fit(p.notes);setTune(f.notes,p.notes.length+' notes, '+Math.round(f.share*100)+'% fit without changes.')}
-function pickSong(){if($('song').value==='file'){if(parts){$('partrow').hidden=false;pickPart()}return}$('partrow').hidden=true;const n=builtin(TUNES[$('song').value]);setTune(n,n.length+' notes.')}
+function pickPart(){const n=melody(parts[Number($('part').value)].notes,$('solo').checked),f=fit(n);setTune(f.notes,n.length+' notes, '+Math.round(f.share*100)+'% in key'+(f.jumps?', '+f.jumps+(f.jumps===1?' octave jump.':' octave jumps.'):'.'))}
+function pickSong(){if($('song').value==='file'){if(parts){$('partrow').hidden=$('solorow').hidden=false;pickPart()}return}$('partrow').hidden=$('solorow').hidden=true;const n=builtin(TUNES[$('song').value]);setTune(n,n.length+' notes.')}
 $('song').append(...Object.keys(TUNES).map(n=>el('option',{value:n,textContent:n})));
-$('song').onchange=pickSong;$('part').onchange=pickPart;$('speed').oninput=()=>{$('speedv').value=$('speed').value+'%'};
+$('song').onchange=pickSong;$('part').onchange=$('solo').onchange=pickPart;$('speed').oninput=()=>{$('speedv').value=$('speed').value+'%'};
 $('midi').onchange=async()=>{
   const f=$('midi').files[0];if(!f)return;
   try{
