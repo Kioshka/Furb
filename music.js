@@ -97,14 +97,17 @@ function guess(parts){
   const all=parts.map(score);return all.indexOf(Math.max(...all));
 }
 
+let cal=store.get('cal',null); // {len: seconds one note lasts, stop: whether notes can be stopped early}
+const CANCEL=[0x20,0x0b]; // answered with SequenceCancelled (20 0d); its real effect is measured by the speed test
+const noteLen=()=>!cal?.8:cal.stop&&$('timing').value==='early'?.35:cal.len;
 let parts=null,tune=[],music=0,audio=null,voices=[];
 function setTune(notes,text){
   stopMusic();
   // Start at the first note and shorten long silences, where other instruments play, to 2 seconds.
   let cutOut=notes[0].t;tune=notes.map((n,i)=>{const gap=i?n.t-notes[i-1].t:0;if(gap>2.5)cutOut+=gap-2;return{...n,t:n.t-cutOut}});
-  // Start at a speed where most notes are at least 0.3 s apart.
+  // Start at a speed where most notes are at least as far apart as Furby needs.
   const gaps=tune.slice(1).map((n,i)=>n.t-tune[i].t).sort((a,b)=>a-b),g=gaps[Math.floor(gaps.length*.2)]||1;
-  const sp=Math.max(20,Math.min(100,Math.floor(g/.3*20)*5));
+  const sp=Math.max(40,Math.min(100,Math.floor(g/noteLen()*20)*5));
   $('speed').value=sp;$('speedv').value=sp+'%';$('mbar').value=0;
   $('fit').textContent=text+(sp<100?' Slowed to '+sp+'% so Furby can keep up.':'');
 }
@@ -138,22 +141,59 @@ async function playTune(phone){
   if(music||!phone&&!ready())return;
   stopChaos();stopSeq();if(listening)stopListening(true);
   if(phone){audio=audio||new AudioContext();await audio.resume()}
-  const id=music=Date.now(),notes=tune,rate=100/Number($('speed').value),cut=phone||$('cut').checked;
+  const id=music=Date.now(),notes=tune,rate=100/Number($('speed').value),mode=phone?'beat':$('timing').value;
   $('mplay').disabled=$('mtest').disabled=true;$('mstop').disabled=false;$('mbar').max=notes.length;tell(phone?'Playing on the phone.':'Furby is singing.');
-  let start=performance.now()+100,last=-1e9,skipped=0;
+  let start=performance.now()+100,last=-1e9,skipped=0,playing=false,ended=Promise.resolve();
   for(let i=0;i<notes.length;i++){
     const n=notes[i],due=start+n.t*1000*rate;
-    if(due-last<90){skipped++;continue} // faster than Bluetooth can deliver
-    const late=performance.now()-due;
-    if(late<0)await wait(-late);else if(!cut)start+=late; // when waiting for notes, the whole song shifts
+    if(mode==='beat'&&due-last<90){skipped++;continue} // faster than Bluetooth can deliver
+    if(mode==='every'){await ended;if(music!==id)return}
+    const early=due-performance.now();if(early>0)await wait(early);
     if(music!==id)return;
+    if(mode==='early'&&playing){send(...CANCEL);await Promise.race([ended,wait(200)]);if(music!==id)return}
+    if(mode!=='beat')start+=Math.max(0,performance.now()-due); // no note is dropped, the rest of the song moves instead
     last=due;lightKey(n.k);$('mbar').value=i+1;
     if(phone)beep(n.k,Math.max(.15,Math.min(1.5,n.d*rate)));
-    else if(cut)sing(n.k);
-    else{const done=new Promise(r=>{endCb=r});sing(n.k);await Promise.race([done,wait(3000)]);if(music!==id)return}
+    else if(mode==='beat')sing(n.k);
+    else{
+      const me=playing={};const done=new Promise(r=>{endCb=r});sing(n.k);
+      ended=Promise.race([done,wait(cal?cal.len*1500+300:2000)]).then(()=>{if(playing===me)playing=false});
+    }
   }
   await wait(600);if(music!==id)return;
   stopMusic();tell('Finished.'+(skipped?' Skipped '+skipped+' notes that were too fast.':''));
 }
+// Measures how long one note lasts and whether CANCEL really frees Furby for the next note.
+async function calibrate(){
+  if(music||!ready())return;
+  stopChaos();stopSeq();if(listening)stopListening(true);
+  const id=music=Date.now(),t0=performance.now(),at=()=>performance.now()-t0,ends=[];
+  $('mplay').disabled=$('mtest').disabled=$('mcal').disabled=true;$('mstop').disabled=false;$('calres').textContent='';tell('Testing. Furby will sing a few notes.');
+  const hear=v=>{if(v.getUint8(0)===0x20&&v.byteLength>1){log('Test '+Math.round(at())+' ms: '+hex(v));if(v.getUint8(1)===0x0e)ends.push(at())}return false};
+  waiters.push(hear);
+  const note=k=>{log('Test '+Math.round(at())+' ms: note '+KEYS[k]);return send(0x13,0,71,0,0,k)};
+  const lastEnd=async(from,ms)=>{await wait(ms);const e=ends.filter(x=>x>from);return e.length?(e[e.length-1]-from)/1000:0};
+  try{
+    await wait(1500);const one=[];
+    for(const k of [0,2,4]){if(music!==id)return;const a=at();await note(k);const e=await lastEnd(a,2600);if(e)one.push(e)}
+    if(music!==id)return;
+    if(!one.length){tell('Furby did not report when a note ends. Copy the Log tab and send it.');return}
+    one.sort((a,b)=>a-b);const len=one[one.length>>1];let freed=0;
+    for(const k of [0,4]){
+      if(music!==id)return;
+      const a=at();await note(k);await wait(Math.min(250,len*400));log('Test '+Math.round(at())+' ms: cancel');await send(...CANCEL);await wait(60);await note(k+2);
+      // If the first note was stopped, the second one is sung too and the end comes later.
+      if(await lastEnd(a,len*2000+1200)>len+.18)freed++;
+    }
+    if(music!==id)return;
+    cal={len:Math.round(len*100)/100,stop:freed===2};store.set('cal',cal);$('timing').value=cal.stop?'early':'every';store.set('timing',$('timing').value);
+    showCal();log('Test result: note '+cal.len+' s, can stop early: '+cal.stop);
+    if($('song').value==='file')pickPart();else pickSong();tell('Test finished.');
+  }finally{waiters=waiters.filter(w=>w!==hear);$('mcal').disabled=false;showCal();if(music===id)stopMusic()}
+}
+function showCal(){$('calres').textContent=cal?'One note takes '+cal.len+' s. '+(cal.stop?'Furby can stop early.':'Furby cannot stop early.'):''}
+$('mcal').onclick=calibrate;
+$('timing').value=store.get('timing','every');if(!$('timing').value)$('timing').value='every';
+$('timing').onchange=()=>{store.set('timing',$('timing').value);if($('song').value==='file')pickPart();else pickSong()};
 $('mplay').onclick=()=>playTune(false);$('mtest').onclick=()=>playTune(true);$('mstop').onclick=()=>{stopMusic();tell('Stopped.')};
-pickSong();
+showCal();pickSong();

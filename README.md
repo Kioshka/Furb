@@ -62,6 +62,8 @@ Tap the sliders icon at the top of the chat.
 
 Furby can sing only eight notes, Do to Do, one at a time. The player picks a melody track, moves it to the best key and rounds the notes that do not fit. Slow, simple tunes work best. The file is read in your browser and is not uploaded anywhere.
 
+Furby ignores new notes while it is still singing. Run **Test Furby's speed** in the Music tab once: it measures how long a note lasts and picks the best timing.
+
 ## Compared with PyFluff
 
 The Control Lab covers the toy controls of [PyFluff](https://github.com/martinwoodward/pyfluff). Some things cannot work in a web page:
