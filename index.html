@@ -80,8 +80,8 @@ const ACTIONS={
  love:['Love it',32,0,0,0],wow:['Wow',8,0,1,6],sad:['Sad',9,1,1,1],think:['Hmm',8,3,0,6],
  confused:['Huh?',8,1,0,6],agree:['Agree',8,3,0,9],scared:['Scared',20,0,0,0],hug:['Hug',24,0,0,0],
  sing:['Sing',24,2,0,1],dance:['Dance',17,0,0,4],beatbox:['Beatbox',17,0,0,5],hungry:['Hungry',23,0,0,3],
- fart:['Fart',7,0,0,0],morning:['Morning',27,2,0,1],burp:['Burp',16,0,2,2],hiccup:['Hiccup',16,0,0,0],sneeze:['Sneeze',22,0,0,10],snore:['Snore',3,2,0,4],goodnight:['Good night',28,0,0,1]};
-const EMOJI={hello:'👋',yes:'👍',no:'🙅',laugh:'😂',love:'😍',wow:'😮',sad:'😢',think:'🤔',confused:'🤨',agree:'👌',scared:'😱',hug:'🤗',sing:'🎤',dance:'🕺',beatbox:'🥁',hungry:'🍌',fart:'💨',morning:'🌞',burp:'🫢',hiccup:'🫧',sneeze:'🤧',snore:'💤',goodnight:'😴'};
+ fart:['Fart',7,0,0,0],morning:['Morning',27,2,0,1],burp:['Burp',16,0,2,2],hiccup:['Hiccup',16,0,0,0],sneeze:['Sneeze',22,0,0,10],snore:['Snore',3,2,0,4],meow:['Meow',1,3,0,12],what:['What?',30,1,1,11],goodnight:['Good night',28,0,0,1]};
+const EMOJI={hello:'👋',yes:'👍',no:'🙅',laugh:'😂',love:'😍',wow:'😮',sad:'😢',think:'🤔',confused:'🤨',agree:'👌',scared:'😱',hug:'🤗',sing:'🎤',dance:'🕺',beatbox:'🥁',hungry:'🍌',fart:'💨',morning:'🌞',burp:'🫢',hiccup:'🫧',sneeze:'🤧',snore:'💤',meow:'🐱',what:'❓',goodnight:'😴'};
 const COLORS={red:['Red',255,0,0],yellow:['Yellow',255,160,0],green:['Green',0,255,0],blue:['Blue',0,0,255],purple:['Purple',160,0,255],white:['White',255,255,255],off:['Turn off',0,0,0]};
 let dev=null,wr=null,queue=Promise.resolve(),timer=null,busy=false,listening=false,antWas=false,endCb=null,hist=[],lock=null;
 
@@ -144,7 +144,7 @@ async function connect(){
     wr=await s.getCharacteristic(WRITE);
     clearInterval(timer);timer=setInterval(()=>send(0x20,0x06),3000);
     setConn(true);note('Furby is online');
-    await color('green');await act('hello');
+    await color('green');await act('meow');
     try{lock=await navigator.wakeLock.request('screen')}catch(e){}
   }catch(e){
     if(dev&&dev.gatt.connected)dev.gatt.disconnect();
@@ -172,6 +172,7 @@ const RULES=[
  [/\bhiccups?\b/,'hiccup','yellow','Hic!'],
  [/\b(sneeze|achoo)\b/,'sneeze','blue','Achoo!'],
  [/\b(snore|snoring)\b/,'snore','purple','Zzz... I was not sleeping!'],
+ [/\b(meow|cat|kitty)\b/,'meow','yellow','Meow!'],
  [/\bred\b/,'agree','red','Now I am red!'],
  [/\byellow\b/,'agree','yellow','Now I am yellow!'],
  [/\bgreen\b/,'agree','green','Now I am green!'],
@@ -188,7 +189,7 @@ const findRule=t=>{const x=(command(t)||'hello').toLowerCase();return RULES.find
 function simple(t){
   const r=findRule(t),pick=v=>typeof v==='function'?v():v;
   return r?{action:r[1],color:r[2],say:pick(r[3])}
-          :{action:'confused',color:'purple',say:'I do not know that yet. Ask me to sing or dance!'};
+          :{action:'what',color:'purple',say:'Huh?'};
 }
 const SYSTEM=`You live inside a fluffy Furby toy and talk with its owner. You are kind, curious and a little silly, but you answer questions correctly. Always reply in English, in one or two short sentences, with no emoji or markup, because the reply is read aloud. Return only JSON: {"say":"text","action":"name","color":"name"}. action: ${Object.keys(ACTIONS).join(', ')}. color: ${Object.keys(COLORS).join(', ')}. Choose goodnight only when you are being put to bed.`;
 async function claude(t){
