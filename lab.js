@@ -32,7 +32,7 @@ const unsafe=n=>n[0]===33&&(n[1]||n[2]||n[3]>128);
 function play(n,label){
   if(!ready())return false;
   if(unsafe(n)){tell('Blocked: this number can crash Furby.');return false}
-  stopChaos();send(0x13,0,...n);tell('Playing: '+(label||n.join(' / ')));return true;
+  stopChaos();perform(...n);tell('Playing: '+(label||n.join(' / ')));return true;
 }
 let shown=50;
 function draw(){
@@ -97,7 +97,7 @@ const NAMES=A.flatMap(a=>B.map(b=>a+'-'+b)).filter(n=>n!=='Tay-Tah'); // 129 nam
 $('name').append(...NAMES.map((n,i)=>el('option',{value:i,textContent:n})));
 $('nameset').onclick=()=>{
   const i=Number($('name').value);if(!ready()||!(i>=0&&i<=128))return;
-  stopChaos();send(0x21,i);send(0x13,0,0x21,0,0,i);tell('Name set to '+NAMES[i]+'.');
+  stopChaos();send(0x21,i);perform(0x21,0,0,i);tell('Name set to '+NAMES[i]+'.');
   if(dev)remember({name:NAMES[i]});
 };
 const INFO={manufacturer_name_string:'Manufacturer',model_number_string:'Model',hardware_revision_string:'Hardware',firmware_revision_string:'Firmware',software_revision_string:'Software'};

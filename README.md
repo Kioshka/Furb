@@ -62,7 +62,18 @@ Tap the sliders icon at the top of the chat.
 
 Furby can sing only eight notes, Do to Do, one at a time. The player picks a melody track, moves it to the best key and rounds the notes that do not fit. Slow, simple tunes work best. The file is read in your browser and is not uploaded anywhere.
 
-Furby ignores new notes while it is still singing. Run **Test Furby's speed** in the Music tab once: it measures how long a note lasts and picks the best timing.
+### Stopping Furby mid-sentence
+
+While Furby is talking or singing it refuses new actions. On a real Furby Connect we found a way around this:
+
+| Message | Meaning |
+|---|---|
+| `20 0b` sent to Furby | Stops the current action |
+| `20 0d` from Furby | Stopped |
+| `20 0c` from Furby | New action accepted |
+| `20 07` from Furby | Busy talking, new action refused |
+
+In our log every action sent right after `20 0b` was accepted within about 0.1 seconds. Furby Connect+ uses this for music, **STOP** and voice commands.
 
 ## Compared with PyFluff
 
