@@ -104,7 +104,7 @@ dialog p{font-size:14px;color:var(--mute);margin:6px 0} a{color:var(--accent)}
 <label>Model<input id="model" value="claude-haiku-5-5" autocomplete="off"></label>
 <label><input id="ant" type="checkbox">Listen when the antenna is tilted forward</label>
 <label><input id="voice" type="checkbox" checked>Speak replies on the phone</label>
-<h3>About</h3><p>Furby Connect+ is an unofficial fan project and is not affiliated with Hasbro. <a href="https://github.com/Kioshka/Furb">Source and guide</a></p></dialog>
+<h3>About</h3><p>Furby Connect+ is an unofficial fan project and is not affiliated with Hasbro. <a href="https://github.com/Kioshka/Furb">Source and guide</a><br><span id="ver"></span></p></dialog>
 <dialog id="lab" aria-label="Control Lab"><div class="top"><h2>Control Lab</h2><button id="labclose" class="ic" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="tabs" role="tablist"></div><div id="labmsg" role="status"></div>
 <section class="pane" id="p-actions" role="tabpanel" aria-label="Actions" hidden><div class="row"><input id="find" type="search" placeholder="Search lines, sounds or numbers" aria-label="Search actions"></div><div class="row"><select id="cat" aria-label="Category"></select></div><p id="count"></p><div id="list"></div><button class="btn" id="more">Show more</button><h3>Play by number</h3><p>For actions that are not in the list. A wrong number can freeze Furby until you take the batteries out.</p><div class="row" id="nums"><input type="number" min="0" max="255" value="1" aria-label="Input"><input type="number" min="0" max="255" value="0" aria-label="Index"><input type="number" min="0" max="255" value="0" aria-label="Subindex"><input type="number" min="0" max="255" value="0" aria-label="Specific"></div><div class="row"><button class="btn" id="numplay">Play</button><button class="btn" id="numadd">Add to sequence</button></div></section>
@@ -118,6 +118,8 @@ dialog p{font-size:14px;color:var(--mute);margin:6px 0} a{color:var(--accent)}
 </dialog>
 <script>
 'use strict';
+window.addEventListener('error',e=>{const t='Page error: '+e.message+'. Reload the page.';const l=document.getElementById('labmsg');if(l)l.textContent=t;try{log(t);note(t)}catch(x){}});
+window.addEventListener('unhandledrejection',e=>{try{log('Error: '+(e.reason&&e.reason.message||e.reason));$('labmsg').textContent='Error: '+(e.reason&&e.reason.message||e.reason)}catch(x){}});
 const $=id=>document.getElementById(id);
 const U=n=>`dab9${n}-b5a1-e29c-b041-bcd562613bde`;
 const SERVICE=U('1435'),WRITE=U('1383'),LISTEN=U('1382');
@@ -157,7 +159,8 @@ function send(...bytes){
 }
 // While Furby is talking it refuses new actions (20 07). 20 0b stops it (20 0d), and the next action is accepted (20 0c).
 const hush=()=>send(0x20,0x0b);
-const perform=(...n)=>{hush();return send(0x13,0,...n)};
+// Furby needs a moment between the two: 60 ms is what worked on a real one.
+const perform=(...n)=>{hush();queue=queue.then(()=>wait(60));return send(0x13,0,...n)};
 function act(name){const a=ACTIONS[name];return a?perform(...a.slice(1)):Promise.resolve()}
 function color(name){const c=COLORS[name];return c?send(0x14,...c.slice(1)):Promise.resolve()}
 async function actAndWait(name){
@@ -356,4 +359,4 @@ $('menu').onclick=()=>$('dlg').showModal();$('close').onclick=()=>$('dlg').close
 $('conn').onclick=()=>connect();
 put('note','Wake Furby up and tap Connect');
 say('Furby','Hi! Tap the microphone and say "Hey Furby, dance!"');
-</script><script src="actions.js"></script><script src="lab.js"></script><script src="music.js"></script><script src="xmas.js"></script></body></html>
+</script><script src="actions.js?v=a55e9ef"></script><script src="lab.js?v=a55e9ef"></script><script src="music.js?v=a55e9ef"></script><script src="xmas.js?v=a55e9ef"></script><script>$('ver').textContent='Version a55e9ef'</script></body></html>

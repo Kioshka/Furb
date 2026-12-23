@@ -132,7 +132,8 @@ async function sing(k){
     let hear;const reply=new Promise(ok=>{hear=v=>{const m=v.getUint8(0)===0x20&&v.byteLength>1?v.getUint8(1):0;if(m!==0x0c&&m!==0x07)return false;ok(m===0x0c);return true};waiters.push(hear)});
     perform(71,0,0,k);if(!go&&$('glow').checked)send(0x14,...HUES[k]);
     const ok=await Promise.race([reply,wait(400)]);waiters=waiters.filter(w=>w!==hear);
-    if(ok)return true;if(ok===undefined)return false;
+    if(ok)return true;
+    log(ok===undefined?'Note: no answer from Furby':'Note: Furby is busy');
   }
   return false;
 }
