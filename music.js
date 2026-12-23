@@ -114,9 +114,11 @@ function family(g,name=''){
 const NOISY=/fart|burp|crunch|munch|cough|hiccup|snort|raspberr|spit|gargle|growl|rumbl|click|cymbal|drum|beat|sneez|smack|chew|puk|vomit|snor/i;
 let bank=[],noises=[],kit={kick:[],snare:[],hat:[]};
 const drumOf=p=>[35,36,41,43,64,66].includes(p)?'kick':[42,44,46,49,51,52,53,54,55,57,59,69,70,82].includes(p)?'hat':'snare';
+// Notes that sound bad on a real Furby, checked by ear: C#3 D#3 E3 F3 G#3 A#3 F4 C5.
+const SKIP=new Set([49,51,52,53,56,58,65,72]);
 function buildBank(){
   const got=Object.entries(sounds).filter(([,v])=>Array.isArray(v)&&v.length===6).map(([k,v])=>({n:k.split(',').map(Number),m:v[0]/100,on:v[1],q:v[2]/100,hz:v[3],at:v[4],hold:v[5]/100})).filter(v=>v.n.length===4&&!unsafe(v.n));
-  const tones=got.filter(v=>v.m>0&&v.on<700),isBase=v=>v.n[0]===71;
+  const tones=got.filter(v=>v.m>0&&v.on<700&&!SKIP.has(Math.round(v.m))),isBase=v=>v.n[0]===71;
   // Measured on a real Furby: its scale is G major, Do = G, and a note is heard about 0.35 s after the command.
   const base=BASE.map((n,k)=>tones.find(v=>keyOf(v.n)===keyOf(n)&&Math.abs(v.m-DO-STEPS[k])<1)||{n,m:DO+STEPS[k],on:345,q:1,at:20,hold:.4});
   const heard=tones.some(v=>!isBase(v));
