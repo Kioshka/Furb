@@ -125,8 +125,8 @@ function buildBank(){
   const low=bank.length?bank[0].m:60,lim=x=>Math.max(0,Math.min(1,x));
   for(const v of bank){const at=lim(((v.at??40)-30)/120),hold=v.hold??.8;v.role={voice:v.base?0:.6,keys:lim(at*.5+hold*.7-.1),organ:lim((1-hold)*1.2),bass:lim((v.m-low)/14)}}
   // drums: dark noises are kicks, bright ones hats, the rest snares; the quickest sounds come first
-  noises=got.filter(v=>v.m===0&&v.on<450).sort((a,b)=>a.hz-b.hz);
-  const t=Math.ceil(noises.length/3),like=v=>{const t=TEXTS.get(keyOf(v.n))||'';return v.on+v.at-(/beat ?box/i.test(t)?400:NOISY.test(t)?200:0)},pick=a=>(a.length?a:noises).slice().sort((x,y)=>like(x)-like(y)).slice(0,4);
+  noises=got.filter(v=>v.m===0&&v.on>250&&v.on<450).sort((a,b)=>a.hz-b.hz);
+  const t=Math.ceil(noises.length/3),like=v=>{const t=TEXTS.get(keyOf(v.n))||'';return v.on+v.at-(/beat ?box/i.test(t)?700:NOISY.test(t)?200:0)},pick=a=>(a.length?a:noises).slice().sort((x,y)=>like(x)-like(y)).slice(0,4);
   kit={kick:pick(noises.slice(0,t)),snare:pick(noises.slice(t,noises.length-t)),hat:pick(noises.slice(-t))};
   const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],nm=m=>{const r=Math.round(m);return names[((r%12)+12)%12]+(Math.floor(r/12)-1)};
   const different=new Set(bank.map(v=>Math.round(v.m)));
