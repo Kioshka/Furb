@@ -160,9 +160,11 @@ function send(...bytes){
   return queue;
 }
 // While Furby is talking it refuses new actions (20 07). 20 0b stops it (20 0d), and the next action is accepted (20 0c).
-const hush=()=>send(0x20,0x0b);
+// Two stops in a row make Furby skip the next action, so a second one within half a second is left out.
+let hushedAt=-1e9;
+const hush=()=>{const t=performance.now();if(t-hushedAt<500)return queue;hushedAt=t;return send(0x20,0x0b)};
 // Furby needs a moment between the two: 60 ms is what worked on a real one.
-const perform=(...n)=>{hush();queue=queue.then(()=>wait(60));return send(0x13,0,...n)};
+const perform=(...n)=>{hush();const since=performance.now()-hushedAt;queue=queue.then(()=>wait(since>60?0:60));hushedAt=-1e9;return send(0x13,0,...n)};
 function act(name){const a=ACTIONS[name];return a?perform(...a.slice(1)):Promise.resolve()}
 function color(name){const c=COLORS[name];return c?send(0x14,...c.slice(1)):Promise.resolve()}
 async function actAndWait(name){
@@ -361,4 +363,4 @@ $('menu').onclick=()=>$('dlg').showModal();$('close').onclick=()=>$('dlg').close
 $('conn').onclick=()=>connect();
 put('note','Wake Furby up and tap Connect');
 say('Furby','Hi! Tap the microphone and say "Hey Furby, dance!"');
-</script><script src="actions.js?v=4e775f9"></script><script src="lab.js?v=4e775f9"></script><script src="music.js?v=4e775f9"></script><script src="xmas.js?v=4e775f9"></script><script>$('ver').textContent='Version 4e775f9'</script></body></html>
+</script><script src="actions.js?v=dd0e8b6"></script><script src="lab.js?v=dd0e8b6"></script><script src="music.js?v=dd0e8b6"></script><script src="xmas.js?v=dd0e8b6"></script><script>$('ver').textContent='Version dd0e8b6'</script></body></html>

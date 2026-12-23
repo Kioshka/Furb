@@ -60,7 +60,7 @@ Tap the sliders icon at the top of the chat.
 
 ### MIDI player
 
-Furby can sing eight clean notes, Do to Do. To find more, run **Quick scan** (about 4 minutes) or **Full scan** (about 25 minutes) in the Music tab. Furby plays its sounds one by one while the phone's microphone measures how each one begins:
+Furby can sing eight clean notes, Do to Do. To find more, run **Quick scan** (about 5 minutes) or **Full scan** (about 40 minutes) in the Music tab. Furby plays its sounds one by one while the phone's microphone measures how each one begins:
 
 - **Pitch** decides which note it can play.
 - **Short sounds** stand in for a piano, **long ones** for an organ and **low ones** for a bass.
@@ -78,6 +78,8 @@ While Furby is talking or singing it refuses new actions. On a real Furby Connec
 | `20 0d` from Furby | Stopped |
 | `20 0c` from Furby | New action accepted |
 | `20 07` from Furby | Busy talking, new action refused |
+
+Do not send `20 0b` twice in a row: in our tests Furby then skipped the next action. Its Do Re Mi (input 71) is a G major scale.
 
 In our log every action sent right after `20 0b` was accepted within about 0.1 seconds. Furby Connect+ uses this for music, **STOP** and voice commands.
 

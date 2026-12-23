@@ -82,9 +82,11 @@ function tuneScore(p,most){
 
 /* ---- sound bank: what Furby can sing. m = pitch (MIDI number), on = ms from command to sound, q = clarity ---- */
 const keyOf=n=>n.join();
-let sounds=store.get('sounds',{}); // "input,index,sub,specific" -> [pitch*100 (0 = noise, -1 = not usable), onset ms, clarity 0-100, brightness Hz, attack ms, sustain 0-100]
+store.set('sounds',null); // results of the first scanner version were unreliable
+let sounds=store.get('sounds2',{}),traces=store.get('traces',{}); // traces: raw measurements, so that a scan can be judged again later
+sounds=sounds||{}; // "input,index,sub,specific" -> [pitch*100 (0 = noise, -1 = not usable), onset ms, clarity 0-100, brightness Hz, attack ms, sustain 0-100]
 const TEXTS=new Map(ALL.map(a=>[keyOf(a.n),a.text]));
-const BASE=STEPS.map((x,k)=>[71,0,0,k]);
+const DO=55,BASE=STEPS.map((x,k)=>[71,0,0,k]);
 // Which kind of Furby sound plays a MIDI instrument.
 const AS={voice:'Singing voice',keys:'Piano: short sounds',organ:'Organ: long sounds',bass:'Bass: low sounds'};
 function family(g,name=''){
@@ -96,10 +98,10 @@ const drumOf=p=>[35,36,41,43,64,66].includes(p)?'kick':[42,44,46,49,51,52,53,54,
 function buildBank(){
   const got=Object.entries(sounds).filter(([,v])=>Array.isArray(v)&&v.length===6).map(([k,v])=>({n:k.split(',').map(Number),m:v[0]/100,on:v[1],q:v[2]/100,hz:v[3],at:v[4],hold:v[5]/100})).filter(v=>v.n.length===4&&!unsafe(v.n));
   const tones=got.filter(v=>v.m>0&&v.on<700),isBase=v=>v.n[0]===71;
-  // Until the notes have been measured, Do is assumed to be middle C.
-  const base=BASE.map((n,k)=>({n,m:60+STEPS[k],on:150,q:1}));
-  const heard=tones.filter(isBase).length>=6;
-  bank=(heard?tones:[...base,...tones.filter(v=>!isBase(v))]).map(v=>({...v,base:isBase(v)})).sort((a,b)=>a.m-b.m);
+  // Measured on a real Furby: its scale is G major, Do = G, and a note is heard about 0.35 s after the command.
+  const base=BASE.map((n,k)=>tones.find(v=>keyOf(v.n)===keyOf(n)&&Math.abs(v.m-DO-STEPS[k])<1)||{n,m:DO+STEPS[k],on:345,q:1,at:20,hold:.4});
+  const heard=tones.some(v=>!isBase(v));
+  bank=[...base,...tones.filter(v=>!isBase(v))].map(v=>({...v,base:isBase(v)})).sort((a,b)=>a.m-b.m);
   // how badly each sound suits a role: 0 is perfect, 1 is poor
   const low=bank.length?bank[0].m:60,lim=x=>Math.max(0,Math.min(1,x));
   for(const v of bank){const at=lim(((v.at??40)-30)/120),hold=v.hold??.8;v.role={voice:v.base?0:.6,keys:lim(at*.5+hold*.7-.1),organ:lim((1-hold)*1.2),bass:lim((v.m-low)/14)}}
@@ -114,7 +116,7 @@ function buildBank(){
   // piano: one key per different note, the clearest sound on each
   const best=new Map();for(const v of bank){const r=Math.round(v.m),o=best.get(r);if(!o||(v.base&&!o.base)||(v.base===o.base&&v.q>o.q))best.set(r,v)}
   $('keys').replaceChildren(...[...best].sort((a,b)=>a[0]-b[0]).map(([m,v])=>{
-    const b=el('button',{type:'button',textContent:bank.every(x=>x.base)&&!heard?KEYS[v.n[3]]:nm(m),onclick:()=>{if(!ready())return;stopChaos();singVoice(v);lightKey(m);setTimeout(()=>{if(!music)lightKey(-1)},250)}});b.dataset.m=m;return b;
+    const b=el('button',{type:'button',textContent:!heard?KEYS[v.n[3]]:nm(m),onclick:()=>{if(!ready())return;stopChaos();singVoice(v);lightKey(m);setTimeout(()=>{if(!music)lightKey(-1)},250)}});b.dataset.m=m;return b;
   }));
 }
 function lightKey(m){for(const b of $('keys').children)b.classList.toggle('on',Number(b.dataset.m)===m)}
@@ -243,7 +245,7 @@ async function singVoice(v,hue=((Math.round(v.m)%12)+12)%12){
   }
   return false;
 }
-const sing=k=>singVoice(bank.find(v=>v.base&&v.n[3]===k)||{n:BASE[k],m:60+STEPS[k]},STEPS[k]); // k: 0 to 7, Do to Do
+const sing=k=>singVoice(bank.find(v=>v.base&&v.n[3]===k)||{n:BASE[k],m:DO+STEPS[k]},STEPS[k]); // k: 0 to 7, Do to Do
 function beep(m,d,at,drum,loud){
   const g=audio.createGain(),t=Math.max(audio.currentTime,at);d=Math.max(.08,Math.min(2,d));let o;
   if(drum){o=audio.createBufferSource();o.buffer=beep.noise??=(()=>{const b=audio.createBuffer(1,4410,44100),x=b.getChannelData(0);for(let i=0;i<4410;i++)x[i]=(Math.random()*2-1)*(1-i/4410);return b})();d=.1}
@@ -326,11 +328,30 @@ function pitch(x,rate){
 }
 const NOISY=/fart|burp|crunch|munch|cough|hiccup|snort|raspberr|spit|gargle|growl|rumbl|click|cymbal|drum|beat|sneez|smack|chew|puk|vomit|snor/i;
 const QUICK=/\b(la|do|doo|dee|de|da|ooh+|ooo+h?|oh|ah+|aa+h?|woo+h?|hey|wee+|whee|hmm+|mmm*|yee+|sing|singing|whistling|scatting|meow|hum|squeak|yippie|toot|beatbox)\b/i;
+// Judges one sound from its measurements: rows of [ms after onset, loudness, pitch or 0, clarity, brightness].
+// Looks for a stretch of steady pitch near the beginning, because motors and short syllables hide the rest.
+function judge(on,rows){
+  if(!on||rows.length<3)return[-1,0,0,0,0,0];
+  const peak=Math.max(...rows.map(f=>f[1])),loud=rows.filter(f=>f[1]>=peak*.25);let run=[],bestRun=[];
+  for(const f of loud){
+    const p=run[run.length-1],ok=f[2]>0&&f[3]>=.7;
+    if(ok&&p&&f[0]-p[0]<60&&Math.abs(f[2]-p[2])<.8)run.push(f);else run=ok?[f]:[];
+    if(run.length>bestRun.length&&run[0][0]<260)bestRun=[...run];
+  }
+  const long=bestRun.length>=3&&bestRun[bestRun.length-1][0]-bestRun[0][0]>=40,ms=bestRun.map(f=>f[2]),clear=bestRun.reduce((a,f)=>a+f[3],0)/(bestRun.length||1);
+  const q=Math.round(100*clear*Math.min(1,.5+bestRun.length/12)),tail=rows.slice(-4).map(f=>f[1]);
+  return[long?Math.round(median(ms)*100):0,Math.round(on),long?q:50,Math.round(median(loud.map(f=>f[4]))),Math.round(rows.find(f=>f[1]>=peak*.7)[0]),Math.round(100*Math.min(1,median(tail)/peak))];
+}
 function scanList(full){
   const skip=n=>unsafe(n)||n[0]===28||n[0]===75||n[0]===74||(n[0]===27&&n[1]===3)||(n[0]===30&&n[1]===3);
   const rest=ALL.filter(a=>!skip(a.n)&&a.n[0]!==71);
   const chosen=full?rest:[...rest.filter(a=>QUICK.test(a.text)).sort((a,b)=>a.text.length-b.text.length).slice(0,120),...rest.filter(a=>a.n[0]===19),...rest.filter(a=>a.n[0]!==19&&NOISY.test(a.text)&&!QUICK.test(a.text)).sort((a,b)=>a.text.length-b.text.length).slice(0,45)];
   return[...BASE,...chosen.map(a=>a.n)].filter(n=>!sounds[keyOf(n)]);
+}
+// Furby's answer to an action: accepted, busy or none.
+function waitReply(){
+  let hear;const p=new Promise(ok=>{hear=x=>{const m=x.getUint8(0)===0x20&&x.byteLength>1?x.getUint8(1):0;if(m!==0x0c&&m!==0x07)return false;ok(m===0x0c?'accepted':'busy');return true};waiters.push(hear)});
+  return Promise.race([p,wait(1500).then(()=>'none')]).finally(()=>{waiters=waiters.filter(w=>w!==hear)});
 }
 async function scan(full){
   if(scanning||music||!ready())return;
@@ -341,65 +362,65 @@ async function scan(full){
   catch(e){tell(e.name==='NotAllowedError'?'Allow this page to use the microphone.':'The microphone is not available: '+e.message);return}
   const id=scanning=Date.now(),ctx=new AudioContext();await ctx.resume();
   const an=ctx.createAnalyser(),src=ctx.createMediaStreamSource(stream);an.fftSize=2048;src.connect(an);
+  // the pitch is measured on a filtered copy without motor hum and hiss
+  const an2=ctx.createAnalyser(),hp=ctx.createBiquadFilter(),lp=ctx.createBiquadFilter();an2.fftSize=2048;hp.type='highpass';hp.frequency.value=150;lp.type='lowpass';lp.frequency.value=2500;src.connect(hp).connect(lp).connect(an2);const clean=new Float32Array(2048);
   const buf=new Float32Array(2048),spec=new Float32Array(1024);an.smoothingTimeConstant=0;
   const bright=()=>{an.getFloatFrequencyData(spec);let a=0,b=1e-12;for(let i=6;i<700;i++){const p=10**(spec[i]/10);a+=p*i;b+=p}return a/b*ctx.sampleRate/2048};
   const level=()=>{an.getFloatTimeDomainData(buf);let e=0;for(const x of buf)e+=x*x;return Math.sqrt(e/2048)};
   $('scanq').disabled=$('scanf').disabled=$('mplay').disabled=$('mtest').disabled=true;$('scanstop').disabled=false;$('scanbar').hidden=false;$('scanbar').max=list.length;
   const t0=performance.now();let i=0,found=0,drums=0,silent=0,why='';
   try{
-    hush();await wait(700);
+    await wait(400);
     for(;i<list.length&&scanning===id;i++){
       if(!wr){why='Furby disconnected.';break}
       if(document.hidden){why='The scan stops when the page is in the background.';break}
-      // room and motor noise just before the sound
-      let floor=0;for(let k=0;k<4;k++){await wait(20);floor=Math.max(floor,level())}
-      const n=list[i],began=performance.now(),gate=Math.max(floor*2.5,.004),frames=[];let on=0;
-      perform(...n);
-      while(performance.now()-began<1100&&scanning===id){
-        await wait(12);const t=performance.now()-began-21,r=level(); // 21 ms: middle of the measured window
-        if(t<60)continue;
-        if(!on){if(r>gate)on=t;else continue}
-        const p=pitch(buf,ctx.sampleRate);frames.push({t:t-on,r,hz:bright(),...p});
-        if(t-on>330)break;
+      const n=list[i];let on=0,rows=[],floor=0;
+      for(let go=0;go<2&&!on&&scanning===id&&wr;go++){ // a silent sound gets a second chance
+        hush();await wait(300);floor=0;for(let k=0;k<4;k++){await wait(15);floor=Math.max(floor,level())}
+        const answer=waitReply();await perform(...n);const began=performance.now();rows=[];
+        while(performance.now()-began<1200&&scanning===id){
+          await wait(10);const t=performance.now()-began-21,r=level(); // 21 ms: middle of the measured window
+          if(t<130){floor=Math.max(floor,Math.min(r,floor*2));continue} // Furby is never this fast: that is motor noise
+          if(!on){if(r>Math.max(floor*2.2,.004))on=t;else continue}
+          an2.getFloatTimeDomainData(clean);const p=pitch(clean,ctx.sampleRate);
+          rows.push([Math.round(t-on),+r.toFixed(4),p.f>0?+(69+12*Math.log2(p.f/440)).toFixed(2):0,+p.c.toFixed(2),Math.round(bright())]);
+          if(t-on>450)break;
+        }
+        const code=await answer;if(!on)log('Scan '+keyOf(n)+': silent, reply '+code);
       }
-      hush();if(scanning!==id)break;
-      let rec=[-1,0,0,0,0,0];
-      if(on){
-        silent=0;const part=frames.filter(f=>f.t>=25),clear=part.filter(f=>f.c>.8&&f.f>0),ms=clear.map(f=>69+12*Math.log2(f.f/440)).sort((a,b)=>a-b);
-        const mid=ms[ms.length>>1],spread=ms.length?ms[Math.floor(ms.length*.8)]-ms[Math.floor(ms.length*.2)]:9,share=part.length?clear.length/part.length:0;
-        if(ms.length>=4&&share>=.6&&spread<=1.2){rec=[Math.round(mid*100),Math.round(on),Math.round(100*share*(1-spread/3))];found++}
-        else{rec=[0,Math.round(on),50];drums++}
-        const peak=Math.max(...frames.map(f=>f.r)),end=frames.slice(-5);
-        rec.push(Math.round(median(part.map(f=>f.hz))),Math.round(frames.find(f=>f.r>=peak*.7).t),Math.round(100*Math.min(1,median(end.map(f=>f.r))/peak)));
-      }else silent++;
+      if(scanning!==id)break;
+      const rec=judge(on,rows);if(rec[0]>0)found++;else if(rec[0]===0)drums++;
+      if(on){silent=0;traces[keyOf(n)]=[Math.round(on),+floor.toFixed(4),rows]}else silent++;
       // Many silent sounds in a row mean that the phone cannot hear Furby: do not save them as unusable.
       if(on||silent<4)sounds[keyOf(n)]=rec;
       if(silent>=8){for(let k=Math.max(0,i-8);k<=i;k++)if(sounds[keyOf(list[k])]?.[0]===-1)delete sounds[keyOf(list[k])];why='The phone cannot hear Furby. Move it closer and try again.';break}
-      if(i%10===9)store.set('sounds',sounds);
+      if(i%10===9){store.set('sounds2',sounds);store.set('traces',traces)}
       $('scanbar').value=i+1;const left=(performance.now()-t0)/(i+1)*(list.length-i-1)/1000;
       $('scaninfo').textContent=(i+1)+' of '+list.length+', '+found+' notes and '+drums+' drum sounds found. About '+(left<90?Math.round(left)+' seconds':Math.round(left/60)+' minutes')+' left.';
-      await wait(90);
     }
   }finally{
-    const stopped=scanning!==id;scanning=0;hush();stream.getTracks().forEach(t=>t.stop());ctx.close();store.set('sounds',sounds);
+    const stopped=scanning!==id;scanning=0;hush();stream.getTracks().forEach(t=>t.stop());ctx.close();store.set('sounds2',sounds);store.set('traces',traces);
     $('scanq').disabled=$('scanf').disabled=$('mplay').disabled=$('mtest').disabled=false;$('scanstop').disabled=true;$('scanbar').hidden=true;
     buildBank();if(parts.length){drawTracks();arrange()}
     $('scaninfo').textContent=why||(stopped?'Stopped. The results so far are saved, and the next scan continues from here.':'Scan finished: '+found+' notes and '+drums+' drum sounds.');tell(why||'');
   }
 }
 $('scanq').onclick=()=>scan(false);$('scanf').onclick=()=>scan(true);$('scanstop').onclick=()=>{scanning=0};
-$('scanq').textContent='Quick scan, about 4 min';$('scanf').textContent='Full scan, about 25 min';
+$('scanq').textContent='Quick scan, about 5 min';$('scanf').textContent='Full scan, about 40 min';
 $('mapsave').onclick=()=>{
   if(!Object.keys(sounds).length){tell('Nothing to save yet. Run a scan first.');return}
-  const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({furbySounds:1,sounds})],{type:'application/json'})),download:'furby-sounds.json'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);tell('Sound map saved.');
+  const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({furbySounds:2,sounds,traces})],{type:'application/json'})),download:'furby-sounds.json'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);tell('Sound map saved.');
 };
 $('mapload').onclick=()=>$('mapfile').click();
 $('mapfile').onchange=async()=>{
   const f=$('mapfile').files[0];$('mapfile').value='';if(!f)return;
-  try{const d=JSON.parse(await f.text());if(!d||d.furbySounds!==1||typeof d.sounds!=='object')throw 0;
+  try{const d=JSON.parse(await f.text());if(!d||typeof d.sounds!=='object')throw 0;
+    if(d.furbySounds!==2){tell('This map is from the first scanner version. Please scan again.');return}
+    if(d.traces&&typeof d.traces==='object')for(const[k,v]of Object.entries(d.traces))if(/^\d{1,3}(,\d{1,3}){3}$/.test(k)&&Array.isArray(v)&&Array.isArray(v[2]))traces[k]=v;
+    store.set('traces',traces);
     for(const[k,v]of Object.entries(d.sounds))if(/^\d{1,3}(,\d{1,3}){3}$/.test(k)&&Array.isArray(v)&&v.length===6&&v.every(Number.isFinite))sounds[k]=v;
-    store.set('sounds',sounds);buildBank();drawTracks();arrange();tell('Sound map loaded.');
+    store.set('sounds2',sounds);buildBank();drawTracks();arrange();tell('Sound map loaded.');
   }catch(e){tell('This is not a Furby sound map.')}
 };
-$('mapclear').onclick=()=>{if(!confirm('Forget all measured sounds?'))return;sounds={};store.set('sounds',sounds);buildBank();drawTracks();arrange();tell('Sound map cleared.')};
+$('mapclear').onclick=()=>{if(!confirm('Forget all measured sounds?'))return;sounds={};traces={};store.set('traces',traces);store.set('sounds2',sounds);buildBank();drawTracks();arrange();tell('Sound map cleared.')};
 buildBank();pickSong();
