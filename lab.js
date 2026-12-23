@@ -16,7 +16,7 @@ function ask(bytes,match,ms=5000){
 const starts=(...p)=>v=>p.every((b,i)=>v.byteLength>i&&v.getUint8(i)===b);
 
 /* ---- tabs ---- */
-const TABS={actions:'Actions',seq:'Sequence',mood:'Mood',device:'Device',sensors:'Sensors',dlc:'DLC',log:'Log'};
+const TABS={actions:'Actions',seq:'Sequence',music:'Music',mood:'Mood',device:'Device',sensors:'Sensors',dlc:'DLC',log:'Log'};
 function openTab(id){
   for(const k in TABS){$('p-'+k).hidden=k!==id;const b=$('t-'+k);b.setAttribute('aria-selected',String(k===id));if(k===id)b.scrollIntoView({block:'nearest',inline:'nearest'})}
   tell(wr?'':'Furby is not connected.');

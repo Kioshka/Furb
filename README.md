@@ -51,11 +51,16 @@ Tap the sliders icon at the top of the chat.
 |---|---|
 | Actions | Search and play more than 1,400 built-in actions, or play one by number |
 | Sequence | Line up actions and play them one after another |
+| Music | Play Furby's voice on a small piano, or open a MIDI file and let it sing the melody |
 | Mood | Set how excited, displeased, tired, full and well Furby is |
 | Device | Any antenna colour, eyes on or off, debug screens, 129 names, device information, known Furbies |
 | Sensors | Live antenna, touch, tail, tongue and position readings |
 | DLC | Upload, load, activate, deactivate and delete content files |
 | Log | Raw messages from Furby |
+
+### Tips for MIDI files
+
+Furby can sing only eight notes, Do to Do, one at a time. The player picks a melody track, moves it to the best key and rounds the notes that do not fit. Slow, simple tunes work best. The file is read in your browser and is not uploaded anywhere.
 
 ## Compared with PyFluff
 
@@ -86,6 +91,7 @@ Fork this repository, then turn on **Settings > Pages** for the `main` branch. T
 | `lab.js` | Control Lab |
 | `actions.js` | Action catalogue |
 | `xmas.js` | Christmas mode |
+| `music.js` | Piano and MIDI player |
 
 ## Credits
 

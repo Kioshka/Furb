@@ -1,0 +1,135 @@
+'use strict';
+// Music: plays melodies with the eight notes Furby can sing (input 71: Do Re Mi Fa Sol La Ti Do).
+const STEPS=[0,2,4,5,7,9,11,12],KEYS=['Do','Re','Mi','Fa','Sol','La','Ti','Do'];
+const HUES=[[255,0,0],[255,90,0],[255,200,0],[0,255,0],[0,200,255],[0,0,255],[140,0,255],[255,0,120]];
+// Built-in tunes: "note:beats", all public domain.
+const TUNES={
+ 'Jingle Bells':[160,'2 2 2:2 2 2 2:2 2 4 0:1.5 1:.5 2:4 3 3 3:1.5 3:.5 3 2 2 2:.5 2:.5 2 1 1 2 1:2 4:2'],
+ 'Ode to Joy':[120,'2 2 3 4 4 3 2 1 0 0 1 2 2:1.5 1:.5 1:2 2 2 3 4 4 3 2 1 0 0 1 2 1:1.5 0:.5 0:2'],
+ 'Twinkle Twinkle':[110,'0 0 4 4 5 5 4:2 3 3 2 2 1 1 0:2 4 4 3 3 2 2 1:2 4 4 3 3 2 2 1:2 0 0 4 4 5 5 4:2 3 3 2 2 1 1 0:2']};
+const builtin=([bpm,t])=>{let at=0;return t.split(' ').map(x=>{const[k,b=1]=x.split(':');const n={t:at,k:Number(k)};at+=Number(b)*60/bpm;n.d=at-n.t;return n})};
+
+/* ---- MIDI file -> parts, each a list of {t, d, p}: start and length in seconds, pitch ---- */
+function parseMidi(buf){
+  const v=new DataView(buf),tag=o=>String.fromCharCode(...new Uint8Array(buf,o,4));let o=0;
+  if(buf.byteLength<22)throw new Error('This is not a MIDI file.');
+  if(tag(0)==='RIFF')o=20; // .rmi wrapper
+  if(tag(o)!=='MThd')throw new Error('This is not a MIDI file.');
+  const div=v.getUint16(o+12);o+=8+v.getUint32(o+4);
+  const tempos=[],parts=new Map();let tr=0;
+  while(o+8<=buf.byteLength){
+    const id=tag(o),end=Math.min(buf.byteLength,o+8+v.getUint32(o+4));o+=8;
+    if(id!=='MTrk'){o=end;continue}
+    let tick=0,run=0,name='';const open=new Map(),mine=[];
+    const num=()=>{let n=0,b,c=0;do{b=v.getUint8(o++);n=n*128+(b&127)}while(b&128&&++c<4);return n};
+    const off=(ch,p)=>{const k=ch*128+p,n=open.get(k);if(n){n.b=tick;open.delete(k)}};
+    try{while(o<end){
+      tick+=num();let st=v.getUint8(o);
+      if(st&128)o++;else st=run;
+      if(st===0xff){const type=v.getUint8(o++),len=num();
+        if(type===0x51&&len===3)tempos.push([tick,v.getUint8(o)<<16|v.getUint16(o+1)]);
+        if(type===3&&!name)name=new TextDecoder().decode(new Uint8Array(buf,o,Math.min(len,end-o))).replace(/[^\p{L}\p{N} .,'()&#-]/gu,'').trim();
+        o+=len;if(type===0x2f)break;continue}
+      if(st===0xf0||st===0xf7){o+=num();continue}
+      if(st<128)throw new Error('damaged track');
+      run=st;const kind=st>>4,ch=st&15,a=v.getUint8(o++),b=kind===12||kind===13?0:v.getUint8(o++);
+      if(kind===9&&b){off(ch,a);const n={a:tick,b:tick,p:a,ch};open.set(ch*128+a,n);mine.push(n)}
+      else if(kind===8||kind===9)off(ch,a);
+    }}catch(e){log('MIDI track '+(tr+1)+': '+e.message)}
+    open.forEach(n=>{n.b=tick});
+    for(const n of mine)if(n.ch!==9){const k=tr+'/'+n.ch;if(!parts.has(k))parts.set(k,{name:name||'Track '+(tr+1),ch:n.ch,notes:[]});parts.get(k).notes.push(n)}
+    tr++;o=end;
+  }
+  tempos.sort((x,y)=>x[0]-y[0]);
+  // ticks -> seconds, following tempo changes
+  const smpte=div&0x8000,perTick=smpte?1/((256-(div>>8))*(div&255)):0,marks=[[0,0,500000]];
+  for(const[t,us]of tempos){const m=marks[marks.length-1];marks.push([t,m[1]+(t-m[0])*m[2]/1e6/div,us])}
+  const sec=t=>{if(smpte)return t*perTick;let lo=0,hi=marks.length-1;while(lo<hi){const c=(lo+hi+1)>>1;if(marks[c][0]<=t)lo=c;else hi=c-1}const m=marks[lo];return m[1]+(t-m[0])*m[2]/1e6/div};
+  const out=[...parts.values()].map(x=>({name:x.name,ch:x.ch,notes:melody(x.notes.map(n=>({t:sec(n.a),d:sec(n.b)-sec(n.a),p:n.p})))})).filter(x=>x.notes.length);
+  if(!out.length)throw new Error('No melody found in this file.');
+  return out;
+}
+// Furby has one voice: from notes that start together keep the highest one.
+function melody(n){
+  n.sort((a,b)=>a.t-b.t||b.p-a.p);const out=[];
+  for(const x of n){const l=out[out.length-1];if(l&&x.t-l.t<.04){if(x.p>l.p){l.p=x.p;l.d=x.d}}else out.push({...x})}
+  return out;
+}
+// Moves the tune to the key and octave that fit Furby best, then folds and rounds what is left.
+function fit(notes){
+  let best=null;
+  for(let s=-120;s<=24;s++){
+    let cost=0,exact=0;
+    for(const n of notes){const p=n.p+s,inKey=STEPS.includes(((p%12)+12)%12),inside=p>=0&&p<=12;cost+=(inKey?0:3)+(inside?0:1);if(inKey&&inside)exact++}
+    if(!best||cost<best.cost)best={s,cost,exact};
+  }
+  return{share:best.exact/notes.length,notes:notes.map(n=>{
+    let p=n.p+best.s;while(p<0)p+=12;while(p>12)p-=12;
+    return{t:n.t,d:n.d,k:STEPS.findLastIndex?STEPS.findLastIndex(x=>x<=p):STEPS.filter(x=>x<=p).length-1};
+  })};
+}
+// The tune that looks most like a melody: by name first, then many high notes.
+function guess(parts){
+  const most=Math.max(...parts.map(p=>p.notes.length));
+  const score=p=>(/melod|vocal|voice|lead|sing/i.test(p.name)?60:0)-(/bass|drum|perc/i.test(p.name)?60:0)+p.notes.reduce((a,n)=>a+n.p,0)/p.notes.length+30*Math.min(1,p.notes.length/most*2);
+  return parts.reduce((b,p,i)=>score(p)>score(parts[b])?i:b,0);
+}
+
+let parts=null,tune=[],music=0,audio=null,voices=[];
+function setTune(notes,text){
+  stopMusic();const first=notes[0].t;tune=notes.map(n=>({...n,t:n.t-first}));
+  // Start at a speed where most notes are at least 0.3 s apart.
+  const gaps=tune.slice(1).map((n,i)=>n.t-tune[i].t).sort((a,b)=>a-b),g=gaps[Math.floor(gaps.length*.2)]||1;
+  const sp=Math.max(20,Math.min(100,Math.floor(g/.3*20)*5));
+  $('speed').value=sp;$('speedv').value=sp+'%';$('mbar').value=0;
+  $('fit').textContent=text+(sp<100?' Slowed to '+sp+'% so Furby can keep up.':'');
+}
+function pickPart(){const p=parts[Number($('part').value)],f=fit(p.notes);setTune(f.notes,p.notes.length+' notes, '+Math.round(f.share*100)+'% fit without changes.')}
+function pickSong(){if($('song').value==='file'){if(parts){$('partrow').hidden=false;pickPart()}return}$('partrow').hidden=true;const n=builtin(TUNES[$('song').value]);setTune(n,n.length+' notes.')}
+$('song').append(...Object.keys(TUNES).map(n=>el('option',{value:n,textContent:n})));
+$('song').onchange=pickSong;$('part').onchange=pickPart;$('speed').oninput=()=>{$('speedv').value=$('speed').value+'%'};
+$('midi').onchange=async()=>{
+  const f=$('midi').files[0];if(!f)return;
+  try{
+    if(f.size>5e6)throw new Error('The file is too large. MIDI files are usually under 1 MB.');
+    parts=parseMidi(await f.arrayBuffer());
+    $('part').replaceChildren(...parts.map((p,i)=>el('option',{value:i,textContent:p.name+' (channel '+(p.ch+1)+', '+p.notes.length+' notes)'})));
+    $('part').value=guess(parts);
+    let o=$('song').querySelector('[value=file]');if(!o){o=el('option',{value:'file'});$('song').prepend(o)}
+    o.textContent=f.name;$('song').value='file';pickSong();tell('MIDI file ready.');
+  }catch(e){tell(e.message);log('MIDI: '+e.message)}
+};
+const lightKey=k=>[...$('keys').children].forEach((b,i)=>b.classList.toggle('on',i===k));
+function sing(k){send(0x13,0,71,0,0,k);if($('glow').checked)send(0x14,...HUES[k])}
+KEYS.forEach((n,k)=>{const b=el('button',{type:'button',textContent:n,onclick:()=>{if(!ready())return;stopChaos();sing(k);lightKey(k);setTimeout(()=>{if(!music)lightKey(-1)},250)}});if(k===7)b.setAttribute('aria-label','High Do');$('keys').append(b)});
+window.stopMusic=()=>{
+  if(!music)return;music=0;if(endCb)endCb();voices.forEach(o=>{try{o.stop()}catch(e){}});voices=[];
+  $('mplay').disabled=$('mtest').disabled=false;$('mstop').disabled=true;lightKey(-1);if(wr&&$('glow').checked)color('green');
+};
+function beep(k,d){
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type='triangle';o.frequency.value=261.63*2**(STEPS[k]/12);
+  g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(audio.destination);o.start();o.stop(t+d);voices=[...voices.slice(-8),o];
+}
+async function playTune(phone){
+  if(music||!phone&&!ready())return;
+  stopChaos();stopSeq();if(listening)stopListening(true);
+  if(phone){audio=audio||new AudioContext();await audio.resume()}
+  const id=music=Date.now(),notes=tune,rate=100/Number($('speed').value),cut=phone||$('cut').checked;
+  $('mplay').disabled=$('mtest').disabled=true;$('mstop').disabled=false;$('mbar').max=notes.length;tell(phone?'Playing on the phone.':'Furby is singing.');
+  let start=performance.now()+100,last=-1e9,skipped=0;
+  for(let i=0;i<notes.length;i++){
+    const n=notes[i],due=start+n.t*1000*rate;
+    if(due-last<90){skipped++;continue} // faster than Bluetooth can deliver
+    const late=performance.now()-due;
+    if(late<0)await wait(-late);else if(!cut)start+=late; // when waiting for notes, the whole song shifts
+    if(music!==id)return;
+    last=due;lightKey(n.k);$('mbar').value=i+1;
+    if(phone)beep(n.k,Math.max(.15,Math.min(1.5,n.d*rate)));
+    else if(cut)sing(n.k);
+    else{const done=new Promise(r=>{endCb=r});sing(n.k);await Promise.race([done,wait(3000)]);if(music!==id)return}
+  }
+  await wait(600);if(music!==id)return;
+  stopMusic();tell('Finished.'+(skipped?' Skipped '+skipped+' notes that were too fast.':''));
+}
+$('mplay').onclick=()=>playTune(false);$('mtest').onclick=()=>playTune(true);$('mstop').onclick=()=>{stopMusic();tell('Stopped.')};
+pickSong();
