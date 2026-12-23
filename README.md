@@ -28,6 +28,7 @@ If Furby does not show up, close other pages or apps that are connected to it, t
 - **Voice commands** in English, or type instead.
 - **Reaction panel** with sounds, moves and antenna colours.
 - **Chaos mode**: random lines, eye animations and colours until you press **STOP**. **Turbo** makes it faster.
+- **Christmas mode**: Furby sings Jingle Bells note by note, says "Ho Ho", shivers and glows red, green and white. In December the chat gets snow, a Santa hat and a countdown.
 - **Optional AI chat**: add your own Claude API key in the settings and Furby answers any question, picking a matching reaction. API use is billed by Anthropic.
 
 | Say | Furby will |
@@ -40,6 +41,7 @@ If Furby does not show up, close other pages or apps that are connected to it, t
 | What time is it | Think while the phone tells the time |
 | Good morning, good night | Greet you or go to sleep |
 | Go crazy | Start chaos mode |
+| Merry Christmas | Start Christmas mode |
 
 ### Control Lab
 
@@ -83,6 +85,7 @@ Fork this repository, then turn on **Settings > Pages** for the `main` branch. T
 | `index.html` | Chat, voice commands, chaos mode and Bluetooth connection |
 | `lab.js` | Control Lab |
 | `actions.js` | Action catalogue |
+| `xmas.js` | Christmas mode |
 
 ## Credits
 
