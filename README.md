@@ -51,16 +51,22 @@ Tap the sliders icon at the top of the chat.
 |---|---|
 | Actions | Search and play more than 1,400 built-in actions, or play one by number |
 | Sequence | Line up actions and play them one after another |
-| Music | Play Furby's voice on a small piano, or open a MIDI file and let it sing the melody |
+| Music | MIDI player: Furby sings the melody, bass, chords and drums. Also a sound scanner and a piano |
 | Mood | Set how excited, displeased, tired, full and well Furby is |
 | Device | Any antenna colour, eyes on or off, debug screens, 129 names, device information, known Furbies |
 | Sensors | Live antenna, touch, tail, tongue and position readings |
 | DLC | Upload, load, activate, deactivate and delete content files |
 | Log | Raw messages from Furby |
 
-### Tips for MIDI files
+### MIDI player
 
-Furby can sing only eight notes, Do to Do, one at a time. The player picks a melody track, moves it to the best key and rounds the notes that do not fit. Slow, simple tunes work best. The file is read in your browser and is not uploaded anywhere.
+Furby can sing eight clean notes, Do to Do. To find more, run **Quick scan** (about 4 minutes) or **Full scan** (about 25 minutes) in the Music tab. Furby plays its sounds one by one while the phone's microphone measures how each one begins:
+
+- **Pitch** decides which note it can play.
+- **Short sounds** stand in for a piano, **long ones** for an organ and **low ones** for a bass.
+- **Noises** become a drum kit: dark ones are kicks, bright ones hi-hats, the rest snares.
+
+The player reads the instruments from the MIDI file and picks matching sounds. Furby has one voice, so the melody goes first and the other tracks fill the gaps. Each track can be sung by Furby, played by the phone or switched off. Files and sound measurements stay in your browser. **Save sound map** lets you share the scan or move it to another phone.
 
 ### Stopping Furby mid-sentence
 

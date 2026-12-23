@@ -14,7 +14,7 @@ function festive(on){
 }
 window.stopXmas=()=>{
   if(!xmasOn)return;window.xmasOn=false;xmasId=0;if(endCb)endCb();
-  hush();$('joy').hidden=true;$('tree').setAttribute('aria-pressed','false');festive(season);
+  turn++;hush();$('joy').hidden=true;$('tree').setAttribute('aria-pressed','false');festive(season);
   color('green');put('note','Merry Christmas! 🎄');online();
 };
 async function lights(id){ // a slow fade between red, green and white
@@ -23,7 +23,7 @@ async function lights(id){ // a slow fade between red, green and white
     for(let i=0;i<6&&xmasId===id;i++){send(0x14,...a.map((x,j)=>Math.round(x+(b[j]-x)*i/6)));await wait(300)}
   }
 }
-async function line(n,max){
+async function sayLine(n,max){
   const done=new Promise(r=>{endCb=r});
   await perform(...n);await Promise.race([done,wait(max)]);
 }
@@ -37,7 +37,7 @@ window.startXmas=async()=>{
     if(Date.now()-id>XMAS_MAX){stopXmas();return}
     const[text,n]=SHOW[i];
     $('joyt').textContent=n?'🎁 '+text:'🎵 Jingle Bells';
-    if(n)await line(n,8000);
+    if(n)await sayLine(n,8000);
     else{
       const song=builtin(TUNES['Jingle Bells']),t0=performance.now();
       for(const x of song){await wait(Math.max(0,t0+x.t*1000-performance.now()));if(xmasId!==id)return;sing(x.k)}
