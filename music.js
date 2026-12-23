@@ -84,16 +84,24 @@ function fit(notes){
   }
   return{share:1-best.off/notes.length,jumps:best.jumps,notes:notes.map((n,i)=>({t:n.t,d:n.d,k:best.ks[i]}))};
 }
-// The tune that looks most like a melody: by name first, then many high notes.
+// Picks the part that looks most like a melody: fairly high, varied, moving in small steps, not too fast.
 function guess(parts){
-  const most=Math.max(...parts.map(p=>p.notes.length));
-  const score=p=>(/melod|vocal|voice|lead|sing/i.test(p.name)?60:0)-(/bass|drum|perc/i.test(p.name)?60:0)+p.notes.reduce((a,n)=>a+n.p,0)/p.notes.length+30*Math.min(1,p.notes.length/most*2);
-  return parts.reduce((b,p,i)=>score(p)>score(parts[b])?i:b,0);
+  const most=Math.max(...parts.map(p=>p.notes.length)),mid=a=>[...a].sort((x,y)=>x-y)[a.length>>1]||0;
+  const score=p=>{
+    const n=melody(p.notes,true),avg=n.reduce((a,x)=>a+x.p,0)/n.length,next=n.slice(1);
+    const leap=next.reduce((a,x,i)=>a+Math.abs(x.p-n[i].p),0)/(next.length||1),pace=mid(next.map((x,i)=>x.t-n[i].t));
+    return(/melod|vocal|voice|lead|sing/i.test(p.name)?40:0)-(/bass|drum|perc/i.test(p.name)?60:0)
+      +Math.min(avg,67)+3*Math.min(8,new Set(n.map(x=>x.p)).size)+20*Math.min(1,n.length/most*4)
+      -6*Math.max(0,leap-3)-(pace<.2?20:0)-(pace>1.5?20:0);
+  };
+  const all=parts.map(score);return all.indexOf(Math.max(...all));
 }
 
 let parts=null,tune=[],music=0,audio=null,voices=[];
 function setTune(notes,text){
-  stopMusic();const first=notes[0].t;tune=notes.map(n=>({...n,t:n.t-first}));
+  stopMusic();
+  // Start at the first note and shorten long silences, where other instruments play, to 2 seconds.
+  let cutOut=notes[0].t;tune=notes.map((n,i)=>{const gap=i?n.t-notes[i-1].t:0;if(gap>2.5)cutOut+=gap-2;return{...n,t:n.t-cutOut}});
   // Start at a speed where most notes are at least 0.3 s apart.
   const gaps=tune.slice(1).map((n,i)=>n.t-tune[i].t).sort((a,b)=>a-b),g=gaps[Math.floor(gaps.length*.2)]||1;
   const sp=Math.max(20,Math.min(100,Math.floor(g/.3*20)*5));
