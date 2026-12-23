@@ -80,11 +80,29 @@ function tuneScore(p,most){
     -4*Math.max(0,leap-3)-(pace<.2?20:0)-(pace>1.5?20:0);
 }
 
+// Judges one sound from its measurements: rows of [ms after onset, loudness, pitch or 0, clarity, brightness].
+// Looks for a stretch of steady pitch near the beginning, because motors and short syllables hide the rest.
+function judge(on,rows,floor=0){
+  if(!on||rows.length<3)return[-1,0,0,0,0,0];
+  const peak=Math.max(...rows.map(f=>f[1])),loud=rows.filter(f=>f[1]>=Math.max(peak*.1,Math.min(floor*1.2,peak*.15)));let run=[],bestRun=[];
+  for(const f of loud){
+    const p=run[run.length-1],ok=f[2]>0&&f[3]>=.7;
+    if(ok&&p&&f[0]-p[0]<60&&Math.abs(f[2]-p[2])<.8)run.push(f);else run=ok?[f]:[];
+    // consonants such as D ring at a high pitch for a moment: only a long high stretch is a real note (a whistle)
+    if(run.length>bestRun.length&&run[0][0]<260&&(run[0][2]<80||run.length>=10))bestRun=[...run];
+  }
+  const long=bestRun.length>=3&&bestRun[bestRun.length-1][0]-bestRun[0][0]>=40,ms=bestRun.map(f=>f[2]),clear=bestRun.reduce((a,f)=>a+f[3],0)/(bestRun.length||1);
+  const q=Math.round(100*clear*Math.min(1,.5+bestRun.length/12)),tail=rows.slice(-4).map(f=>f[1]);
+  return[long?Math.round(median(ms)*100):0,Math.round(on),long?q:50,Math.round(median(loud.map(f=>f[4]))),Math.round(rows.find(f=>f[1]>=peak*.7)[0]),Math.round(100*Math.min(1,median(tail)/peak))];
+}
+
 /* ---- sound bank: what Furby can sing. m = pitch (MIDI number), on = ms from command to sound, q = clarity ---- */
 const keyOf=n=>n.join();
 store.set('sounds',null); // results of the first scanner version were unreliable
 let sounds=store.get('sounds2',{}),traces=store.get('traces',{}); // traces: raw measurements, so that a scan can be judged again later
-sounds=sounds||{}; // "input,index,sub,specific" -> [pitch*100 (0 = noise, -1 = not usable), onset ms, clarity 0-100, brightness Hz, attack ms, sustain 0-100]
+const rejudge=()=>{for(const[k,[on,floor,rows]]of Object.entries(traces||{}))sounds[k]=judge(on,rows,floor)}; // the rules may have improved since the scan
+const builtIn=window.FURBY_SOUNDS||{}; // sounds.js: a map measured on a real Furby
+sounds={...builtIn,...(sounds||{})};traces=traces||{};rejudge(); // "input,index,sub,specific" -> [pitch*100 (0 = noise, -1 = not usable), onset ms, clarity 0-100, brightness Hz, attack ms, sustain 0-100]
 const TEXTS=new Map(ALL.map(a=>[keyOf(a.n),a.text]));
 const DO=55,BASE=STEPS.map((x,k)=>[71,0,0,k]);
 // Which kind of Furby sound plays a MIDI instrument.
@@ -93,6 +111,7 @@ function family(g,name=''){
   if(/bass|fretless/i.test(name)||(g>=32&&g<40))return'bass';
   return g<16||(g>=24&&g<32)||(g>=104&&g<120)?'keys':(g>=16&&g<24)||(g>=40&&g<56)||(g>=88&&g<104)?'organ':'voice';
 }
+const NOISY=/fart|burp|crunch|munch|cough|hiccup|snort|raspberr|spit|gargle|growl|rumbl|click|cymbal|drum|beat|sneez|smack|chew|puk|vomit|snor/i;
 let bank=[],noises=[],kit={kick:[],snare:[],hat:[]};
 const drumOf=p=>[35,36,41,43,64,66].includes(p)?'kick':[42,44,46,49,51,52,53,54,55,57,59,69,70,82].includes(p)?'hat':'snare';
 function buildBank(){
@@ -107,11 +126,11 @@ function buildBank(){
   for(const v of bank){const at=lim(((v.at??40)-30)/120),hold=v.hold??.8;v.role={voice:v.base?0:.6,keys:lim(at*.5+hold*.7-.1),organ:lim((1-hold)*1.2),bass:lim((v.m-low)/14)}}
   // drums: dark noises are kicks, bright ones hats, the rest snares; the quickest sounds come first
   noises=got.filter(v=>v.m===0&&v.on<450).sort((a,b)=>a.hz-b.hz);
-  const t=Math.ceil(noises.length/3),pick=a=>(a.length?a:noises).slice().sort((x,y)=>x.on+x.at-y.on-y.at).slice(0,4);
+  const t=Math.ceil(noises.length/3),like=v=>{const t=TEXTS.get(keyOf(v.n))||'';return v.on+v.at-(/beat ?box/i.test(t)?400:NOISY.test(t)?200:0)},pick=a=>(a.length?a:noises).slice().sort((x,y)=>like(x)-like(y)).slice(0,4);
   kit={kick:pick(noises.slice(0,t)),snare:pick(noises.slice(t,noises.length-t)),hat:pick(noises.slice(-t))};
   const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],nm=m=>{const r=Math.round(m);return names[((r%12)+12)%12]+(Math.floor(r/12)-1)};
   const different=new Set(bank.map(v=>Math.round(v.m)));
-  $('bankinfo').textContent=(got.length?'Checked '+got.length+' sounds. ':'Not scanned yet. ')+'Furby has '+different.size+' different notes'+(heard?', '+nm(bank[0].m)+' to '+nm(bank[bank.length-1].m):'')+(noises.length?', and '+noises.length+' sounds for drums.':'.');
+  $('bankinfo').textContent='Furby has '+bank.length+' singing sounds on '+different.size+' different notes'+(heard?', '+nm(bank[0].m)+' to '+nm(bank[bank.length-1].m):'')+(noises.length?', and '+noises.length+' sounds for drums.':'.');
   $('pads').replaceChildren(...(noises.length?Object.entries({kick:'Kick',snare:'Snare',hat:'Hat'}).map(([k,n])=>el('button',{type:'button',className:'btn',textContent:n,onclick:()=>{if(ready()){stopChaos();singVoice(kit[k][Math.floor(Math.random()*kit[k].length)],0)}}})):[]));
   // piano: one key per different note, the clearest sound on each
   const best=new Map();for(const v of bank){const r=Math.round(v.m),o=best.get(r);if(!o||(v.base&&!o.base)||(v.base===o.base&&v.q>o.q))best.set(r,v)}
@@ -326,27 +345,12 @@ function pitch(x,rate){
   const l=peaks.find(p=>d[p]>=top*.9);if(!l)return{f:0,c:0};
   const a=d[l-1],b=d[l],c=d[l+1],s=(a-c)/(2*(a-2*b+c)||1);return{f:sr/(l+s),c:b};
 }
-const NOISY=/fart|burp|crunch|munch|cough|hiccup|snort|raspberr|spit|gargle|growl|rumbl|click|cymbal|drum|beat|sneez|smack|chew|puk|vomit|snor/i;
 const QUICK=/\b(la|do|doo|dee|de|da|ooh+|ooo+h?|oh|ah+|aa+h?|woo+h?|hey|wee+|whee|hmm+|mmm*|yee+|sing|singing|whistling|scatting|meow|hum|squeak|yippie|toot|beatbox)\b/i;
-// Judges one sound from its measurements: rows of [ms after onset, loudness, pitch or 0, clarity, brightness].
-// Looks for a stretch of steady pitch near the beginning, because motors and short syllables hide the rest.
-function judge(on,rows){
-  if(!on||rows.length<3)return[-1,0,0,0,0,0];
-  const peak=Math.max(...rows.map(f=>f[1])),loud=rows.filter(f=>f[1]>=peak*.25);let run=[],bestRun=[];
-  for(const f of loud){
-    const p=run[run.length-1],ok=f[2]>0&&f[3]>=.7;
-    if(ok&&p&&f[0]-p[0]<60&&Math.abs(f[2]-p[2])<.8)run.push(f);else run=ok?[f]:[];
-    if(run.length>bestRun.length&&run[0][0]<260)bestRun=[...run];
-  }
-  const long=bestRun.length>=3&&bestRun[bestRun.length-1][0]-bestRun[0][0]>=40,ms=bestRun.map(f=>f[2]),clear=bestRun.reduce((a,f)=>a+f[3],0)/(bestRun.length||1);
-  const q=Math.round(100*clear*Math.min(1,.5+bestRun.length/12)),tail=rows.slice(-4).map(f=>f[1]);
-  return[long?Math.round(median(ms)*100):0,Math.round(on),long?q:50,Math.round(median(loud.map(f=>f[4]))),Math.round(rows.find(f=>f[1]>=peak*.7)[0]),Math.round(100*Math.min(1,median(tail)/peak))];
-}
 function scanList(full){
   const skip=n=>unsafe(n)||n[0]===28||n[0]===75||n[0]===74||(n[0]===27&&n[1]===3)||(n[0]===30&&n[1]===3);
   const rest=ALL.filter(a=>!skip(a.n)&&a.n[0]!==71);
   const chosen=full?rest:[...rest.filter(a=>QUICK.test(a.text)).sort((a,b)=>a.text.length-b.text.length).slice(0,120),...rest.filter(a=>a.n[0]===19),...rest.filter(a=>a.n[0]!==19&&NOISY.test(a.text)&&!QUICK.test(a.text)).sort((a,b)=>a.text.length-b.text.length).slice(0,45)];
-  return[...BASE,...chosen.map(a=>a.n)].filter(n=>!sounds[keyOf(n)]);
+  return[...BASE,...chosen.map(a=>a.n)].filter(n=>!(sounds[keyOf(n)]?.[0]>=0)); // silent sounds get another try
 }
 // Furby's answer to an action: accepted, busy or none.
 function waitReply(){
@@ -389,7 +393,7 @@ async function scan(full){
         const code=await answer;if(!on)log('Scan '+keyOf(n)+': silent, reply '+code);
       }
       if(scanning!==id)break;
-      const rec=judge(on,rows);if(rec[0]>0)found++;else if(rec[0]===0)drums++;
+      const rec=judge(on,rows,floor);if(rec[0]>0)found++;else if(rec[0]===0)drums++;
       if(on){silent=0;traces[keyOf(n)]=[Math.round(on),+floor.toFixed(4),rows]}else silent++;
       // Many silent sounds in a row mean that the phone cannot hear Furby: do not save them as unusable.
       if(on||silent<4)sounds[keyOf(n)]=rec;
@@ -408,7 +412,7 @@ async function scan(full){
 $('scanq').onclick=()=>scan(false);$('scanf').onclick=()=>scan(true);$('scanstop').onclick=()=>{scanning=0};
 $('scanq').textContent='Quick scan, about 5 min';$('scanf').textContent='Full scan, about 40 min';
 $('mapsave').onclick=()=>{
-  if(!Object.keys(sounds).length){tell('Nothing to save yet. Run a scan first.');return}
+  if(!Object.keys(traces).length){tell('Nothing to save yet. Run a scan first.');return}
   const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({furbySounds:2,sounds,traces})],{type:'application/json'})),download:'furby-sounds.json'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);tell('Sound map saved.');
 };
 $('mapload').onclick=()=>$('mapfile').click();
@@ -419,8 +423,8 @@ $('mapfile').onchange=async()=>{
     if(d.traces&&typeof d.traces==='object')for(const[k,v]of Object.entries(d.traces))if(/^\d{1,3}(,\d{1,3}){3}$/.test(k)&&Array.isArray(v)&&Array.isArray(v[2]))traces[k]=v;
     store.set('traces',traces);
     for(const[k,v]of Object.entries(d.sounds))if(/^\d{1,3}(,\d{1,3}){3}$/.test(k)&&Array.isArray(v)&&v.length===6&&v.every(Number.isFinite))sounds[k]=v;
-    store.set('sounds2',sounds);buildBank();drawTracks();arrange();tell('Sound map loaded.');
+    rejudge();store.set('sounds2',sounds);buildBank();drawTracks();arrange();tell('Sound map loaded.');
   }catch(e){tell('This is not a Furby sound map.')}
 };
-$('mapclear').onclick=()=>{if(!confirm('Forget all measured sounds?'))return;sounds={};traces={};store.set('traces',traces);store.set('sounds2',sounds);buildBank();drawTracks();arrange();tell('Sound map cleared.')};
+$('mapclear').onclick=()=>{if(!confirm('Forget your own measurements and use the built-in map?'))return;sounds={...builtIn};traces={};store.set('traces',traces);store.set('sounds2',sounds);buildBank();drawTracks();arrange();tell('Sound map cleared.')};
 buildBank();pickSong();

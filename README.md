@@ -60,7 +60,7 @@ Tap the sliders icon at the top of the chat.
 
 ### MIDI player
 
-Furby can sing eight clean notes, Do to Do. To find more, run **Quick scan** (about 5 minutes) or **Full scan** (about 40 minutes) in the Music tab. Furby plays its sounds one by one while the phone's microphone measures how each one begins:
+A map of about 150 sounds measured on a real Furby Connect is built in: around 100 sung sounds on 22 notes, and a drum kit led by Furby's beatboxing. To add more, run **Quick scan** (about 5 minutes) or **Full scan** (about 40 minutes) in the Music tab. Furby plays its sounds one by one while the phone's microphone measures how each one begins:
 
 - **Pitch** decides which note it can play.
 - **Short sounds** stand in for a piano, **long ones** for an organ and **low ones** for a bass.
@@ -112,7 +112,8 @@ Fork this repository, then turn on **Settings > Pages** for the `main` branch. T
 | `lab.js` | Control Lab |
 | `actions.js` | Action catalogue |
 | `xmas.js` | Christmas mode |
-| `music.js` | Piano and MIDI player |
+| `music.js` | MIDI player, sound scanner and piano |
+| `sounds.js` | Measured sounds: pitch, delay, brightness, attack and sustain |
 
 ## Credits
 
